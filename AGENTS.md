@@ -70,3 +70,23 @@
   as the HTML page) so `application_build_helper` can automatically open
   `dependencies/windows/<arch>.html#<id>` (falling back to `index.html#<id>`)
   in the local browser.
+
+## Build parallelism
+
+- External builds should use the available build-machine processors for independent
+  compilation work when the upstream build system supports it. Detect the usable
+  logical processor count, provide a positive job-count override, and pass it to
+  the actual nested build tool. Do not assume the outer CMake/Ninja job limit
+  automatically reaches an ExternalProject's make or NMake command.
+- Respect explicit job limits and cached settings. Avoid oversubscription when
+  running multiple formulas/configurations together; allocate the available jobs
+  across them instead of assigning the full machine to every simultaneous build.
+- Preserve upstream dependency ordering. Keep configure, install, code generation,
+  or other unsafe stages serial when necessary; document the limitation rather
+  than forcing parallel execution that can corrupt outputs.
+- State which compiler/toolchain paths actually build in parallel. The current
+  FFmpeg formula uses GNU make -j with FFMPEG_JOBS. OpenSSL uses -j with
+  OPENSSL_JOBS on MinGW, while its MSVC/NMake path is serial. Increasing Ninja's
+  job count or OPENSSL_JOBS does not make that NMake path parallel. A future
+  parallel replacement must be supported and validated for the upstream build,
+  and its host dependency checks/documentation must be updated.

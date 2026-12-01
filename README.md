@@ -33,3 +33,33 @@ Set `EXTERNAL_BUILD_HEADER_STORAGE_ROOT` to an absolute path to override
 can register the same post-install step with
 `external_build_stage_headers(<build-target> "<sdk-install-directory>")`
 from `stage-headers.cmake`.
+
+## Build parallelism
+
+External builds should try to use the build machine's available logical processors
+for independent compilation work, while respecting upstream dependencies and any
+explicit job limit. This is a compilation job limit, not a promise that every
+configure, link, test, and install step can occupy every core.
+
+| Formula / toolchain | Current inner-build parallelism |
+| --- | --- |
+| FFmpeg, MSVC or MinGW | GNU make `-j${FFMPEG_JOBS}` |
+| OpenSSL, MinGW | GNU make `-j${OPENSSL_JOBS}` |
+| OpenSSL, MSVC | NMake; currently serial |
+
+Both job settings default to CMake's `ProcessorCount` result, with a fallback of
+four when detection fails. They are positive-integer CMake cache settings, so an
+existing build directory can retain an older or manually selected count. Set
+`FFMPEG_JOBS` or `OPENSSL_JOBS` in the formula's CMake cache to adjust the count.
+`OPENSSL_JOBS` only affects the GNU make path.
+
+`application_build_helper --build-external` currently processes formulas and
+Release/Debug configurations sequentially. Inner GNU make commands can still
+use the detected processor count. The outer CMake/Ninja job limit, including
+`CMAKE_BUILD_PARALLEL_LEVEL`, does not replace the formula's inner job setting
+and cannot make the MSVC OpenSSL NMake command parallel.
+
+New formulas should pass the chosen count to their actual build tool and expose
+an override. If formulas are later scheduled concurrently, divide the machine's
+job budget among them to avoid oversubscription. Preserve serial stages where
+upstream requires them, and document any serial compiler/toolchain path.
